@@ -1,0 +1,44 @@
+name: Godot CI Build & Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.8
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Link pre-installed Godot export templates
+        run: |
+          if [ "$HOME" != "/root" ]; then
+            mkdir -p "$HOME/.local/share/godot"
+            ln -sfn /root/.local/share/godot/export_templates "$HOME/.local/share/godot/export_templates"
+          fi
+
+      - name: Import project and run GUT tests
+        run: |
+          set -o pipefail
+          godot --headless --path . --import 2>&1 | tee import.log
+          godot --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://test -gexit 2>&1 | tee test.log
+          ! grep -E "SCRIPT ERROR|Parse Error" import.log test.log
+
+      - name: Export Windows Desktop build
+        run: |
+          mkdir -p build/windows
+          godot --headless --path . --export-release "Windows Desktop" build/windows/my-game.exe
+
+      - name: Upload Windows build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: my-game-windows
+          path: build/windows/
+          retention-days: 7
